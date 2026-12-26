@@ -1,0 +1,6 @@
+{
+  "name": "Nepal Game Hub",
+  "description": "Christmas-themed gaming storefront for Nepal selling GTA V Offline (PC Story Mode) with eSewa payment and WhatsApp delivery.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

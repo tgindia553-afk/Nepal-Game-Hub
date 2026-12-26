@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+:root {
+  --bg-night: #0b0d12;
+  --surface-panel: #141821;
+  --surface-input: #1e293b;
+  --border-input: #334155;
+  --accent-esewa: #60bb46;
+  --accent-crimson: #d32f2f;
+  --accent-gold: #e0a92e;
+  --text-heading: #ffffff;
+  --text-body: #e2e8f0;
+  --text-placeholder: #94a3b8;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-night);
+    color: var(--text-body);
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    overflow-x: hidden;
+    scroll-padding-top: 88px;
+  }
+
+  body {
+    background-color: var(--bg-night);
+    color: var(--text-body);
+    overflow-x: hidden;
+    margin: 0;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
+    font-family: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
+    color: var(--text-heading);
+  }
+}
+
+.winter-bg {
+  background-color: #0b0d12;
+  background-image:
+    radial-gradient(ellipse 70% 45% at 50% 0%, rgba(30, 58, 95, 0.28), transparent 70%),
+    radial-gradient(ellipse 40% 35% at 85% 18%, rgba(96, 187, 70, 0.1), transparent 70%),
+    radial-gradient(ellipse 45% 40% at 15% 65%, rgba(211, 47, 47, 0.08), transparent 75%);
+}
+
+@keyframes bulbTwinkle {
+  0%, 100% {
+    opacity: 0.72;
+    filter: brightness(0.95);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.35);
+  }
+}
+
+.garland-bulb-a {
+  animation: bulbTwinkle 2.4s ease-in-out infinite;
+}
+
+.garland-bulb-b {
+  animation: bulbTwinkle 2.9s ease-in-out 0.8s infinite;
+}
+
+.garland-bulb-c {
+  animation: bulbTwinkle 3.2s ease-in-out 1.5s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .garland-bulb-a,
+  .garland-bulb-b,
+  .garland-bulb-c {
+    animation: none;
+    opacity: 1;
+  }
+}

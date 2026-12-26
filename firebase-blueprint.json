@@ -1,0 +1,170 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "A GTA V Offline (PC Story Mode) customer order placed through Nepal Game Hub.",
+      "type": "object",
+      "properties": {
+        "orderRef": {
+          "type": "string",
+          "description": "Human-readable order reference ID.",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^NGH-[0-9]{6,10}$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the customer who placed the order.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Customer full name.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Customer email address (PII).",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "whatsapp": {
+          "type": "string",
+          "description": "Customer WhatsApp phone number (PII).",
+          "minLength": 7,
+          "maxLength": 24,
+          "pattern": "^[0-9+\\-\\s()]+$"
+        },
+        "planId": {
+          "type": "string",
+          "description": "Selected setup package identifier.",
+          "enum": ["standard", "complete"]
+        },
+        "planName": {
+          "type": "string",
+          "description": "Display name of the selected setup package.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "priceNpr": {
+          "type": "number",
+          "description": "Final payable price in NPR after any verified redeem code discount."
+        },
+        "redeemCode": {
+          "type": "string",
+          "description": "Optional uppercase redeem code applied to this order.",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "discountNpr": {
+          "type": "number",
+          "description": "Optional discount amount in NPR verified against /redeemCodes/{redeemCode}."
+        },
+        "status": {
+          "type": "string",
+          "description": "Order fulfillment status managed by the store owner.",
+          "enum": ["pending", "verified", "delivered"]
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Optional private note written by the store owner.",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was last updated."
+        }
+      },
+      "required": [
+        "orderRef",
+        "ownerUid",
+        "fullName",
+        "email",
+        "whatsapp",
+        "planId",
+        "planName",
+        "priceNpr",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RedeemCode": {
+      "title": "RedeemCode",
+      "description": "Secret flat-NPR discount code managed exclusively by the store owner.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Uppercase secret code string (matches document ID).",
+          "minLength": 3,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "discountNpr": {
+          "type": "number",
+          "description": "Flat discount amount in NPR (between 1 and 649)."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Whether this redeem code can currently be applied."
+        },
+        "note": {
+          "type": "string",
+          "description": "Optional private owner note (e.g. Friend discount or Christmas promo).",
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the code was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the code was last updated."
+        }
+      },
+      "required": ["code", "discountNpr", "active", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed admin allowlist document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["uid"]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer GTA V Offline orders. Verified discounts are enforced directly against /redeemCodes/{redeemCode}."
+    },
+    "/redeemCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/RedeemCode" },
+      "description": "Secret discount codes. Only the verified store owner (tgindia553@gmail.com) can list, create, update, or delete codes. Signed-in customers can only check an exact code by document ID (no list/scraping)."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Read/write locked admin allowlist managed exclusively outside client SDKs."
+    }
+  }
+}

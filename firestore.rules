@@ -1,0 +1,233 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidCodeId(id) {
+      return id is string
+        && id.size() >= 3
+        && id.size() <= 24
+        && id.matches('^[A-Z0-9_\\-]+$');
+    }
+
+    // Verified store owner (short-circuits before DB lookup to save read units)
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'tgindia553@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function basePriceForPlan(planId) {
+      return planId == 'complete' ? 700 : 650;
+    }
+
+    // Validates that an order's price matches either full price or an active server-stored redeem code
+    function hasValidOrderPricing(data) {
+      return (
+        !('redeemCode' in data)
+        && !('discountNpr' in data)
+        && data.priceNpr == basePriceForPlan(data.planId)
+      ) || (
+        'redeemCode' in data
+        && 'discountNpr' in data
+        && isValidCodeId(data.redeemCode)
+        && data.discountNpr is number
+        && data.discountNpr >= 1
+        && data.discountNpr <= 649
+        && exists(/databases/$(database)/documents/redeemCodes/$(data.redeemCode))
+        && get(/databases/$(database)/documents/redeemCodes/$(data.redeemCode)).data.active == true
+        && data.discountNpr == get(/databases/$(database)/documents/redeemCodes/$(data.redeemCode)).data.discountNpr
+        && data.priceNpr == basePriceForPlan(data.planId) - data.discountNpr
+        && data.priceNpr >= 1
+      );
+    }
+
+    // Validation Blueprint for Order (used on both create and update)
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+          'orderRef',
+          'ownerUid',
+          'fullName',
+          'email',
+          'whatsapp',
+          'planId',
+          'planName',
+          'priceNpr',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'orderRef',
+          'ownerUid',
+          'fullName',
+          'email',
+          'whatsapp',
+          'planId',
+          'planName',
+          'priceNpr',
+          'redeemCode',
+          'discountNpr',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.orderRef is string
+        && data.orderRef.size() >= 10
+        && data.orderRef.size() <= 20
+        && data.orderRef.matches('^NGH-[0-9]{6,10}$')
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.ownerUid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.fullName is string
+        && data.fullName.size() >= 1
+        && data.fullName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.whatsapp is string
+        && data.whatsapp.size() >= 7
+        && data.whatsapp.size() <= 24
+        && data.whatsapp.matches('^[0-9+\\-\\s()]+$')
+        && data.planId in ['standard', 'complete']
+        && data.planName is string
+        && data.planName.size() >= 1
+        && data.planName.size() <= 80
+        && data.priceNpr is number
+        && data.priceNpr >= 1
+        && data.priceNpr <= 700
+        && (!('redeemCode' in data) || isValidCodeId(data.redeemCode))
+        && (!('discountNpr' in data) || (data.discountNpr is number && data.discountNpr >= 1 && data.discountNpr <= 649))
+        && data.status in ['pending', 'verified', 'delivered']
+        && (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint for RedeemCode (used on both create and update)
+    function isValidRedeemCode(data, codeId) {
+      return data.keys().hasAll([
+          'code',
+          'discountNpr',
+          'active',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code',
+          'discountNpr',
+          'active',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.code == codeId
+        && isValidCodeId(data.code)
+        && data.discountNpr is number
+        && data.discountNpr >= 1
+        && data.discountNpr <= 649
+        && data.active is bool
+        && (!('note' in data) || (data.note is string && data.note.size() <= 80))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Admin allowlist — strictly locked from client SDK reads and writes
+    match /admins/{adminId} {
+      allow read, write: if false;
+    }
+
+    // Secret Redeem Codes — ONLY Admin can list/create/update/delete; verified users may ONLY get an exact code ID they already know
+    match /redeemCodes/{codeId} {
+      allow get: if isVerifiedUser()
+        && isValidCodeId(codeId);
+
+      allow list: if isAdmin();
+
+      allow create: if isAdmin()
+        && isValidCodeId(codeId)
+        && isValidRedeemCode(incoming(), codeId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isAdmin()
+        && isValidCodeId(codeId)
+        && isValidRedeemCode(incoming(), codeId)
+        && incoming().code == existing().code
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['discountNpr', 'active', 'note', 'updatedAt']);
+
+      allow delete: if isAdmin()
+        && isValidCodeId(codeId);
+    }
+
+    // Orders — Customers create & read only their own; ONLY Admin lists all / updates status / deletes
+    match /orders/{orderId} {
+      allow get: if isVerifiedUser()
+        && isValidId(orderId)
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      allow list: if isVerifiedUser()
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      allow create: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && !('adminNote' in incoming())
+        && hasValidOrderPricing(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && isAdmin()
+        && incoming().orderRef == existing().orderRef
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().planId == existing().planId
+        && incoming().planName == existing().planName
+        && incoming().priceNpr == existing().priceNpr
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'updatedAt']);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(orderId)
+        && isAdmin();
+    }
+  }
+}
